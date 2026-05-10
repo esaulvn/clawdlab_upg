@@ -29,6 +29,101 @@ function withKey(headers: Record<string, string>, key: string | undefined) {
   return headers;
 }
 
+type LiteratureStartResult =
+  | { ok: true; external_job_id: string; raw: unknown; normalized?: NormalizedProviderResult }
+  | { ok: true; raw: unknown; normalized: NormalizedProviderResult; external_job_id?: undefined }
+  | { ok: false; error_code: string; error_message: string };
+
+function useDirectEuropePmcLiteratureProvider() {
+  const mode = (process.env.BIO_LIT_PROVIDER || "").trim().toLowerCase();
+  if (mode === "europepmc") return true;
+  if (mode === "external") return false;
+  return !process.env.BIO_LIT_AGENT_API_URL;
+}
+
+function buildLiteratureSummary(question: string, hitCount: number | null, papers: Array<Record<string, unknown>>) {
+  if (papers.length === 0) {
+    return `No Europe PMC results were found for: ${question}`;
+  }
+
+  const topTitles = papers
+    .slice(0, 3)
+    .map((paper) => String(paper.title || "").trim())
+    .filter(Boolean);
+
+  const hitText = typeof hitCount === "number" ? `${hitCount} matching records` : `${papers.length} records`;
+  const lead = `Europe PMC returned ${hitText} for: ${question}`;
+  if (topTitles.length === 0) return lead;
+  return `${lead}. Top papers: ${topTitles.join("; ")}`;
+}
+
+async function startEuropePmcLiteratureProvider(input: {
+  question: string;
+  max_results?: number;
+  per_source_limit?: number;
+  sources?: string[];
+  mode?: string;
+}): Promise<LiteratureStartResult> {
+  const base = process.env.BIO_LIT_EUROPEPMC_BASE_URL || "https://www.ebi.ac.uk/europepmc/webservices/rest";
+  const pageSize = Math.min(100, Math.max(1, input.max_results ?? 20));
+  const url = new URL(`${base.replace(/\/$/, "")}/search`);
+  url.searchParams.set("query", input.question);
+  url.searchParams.set("format", "json");
+  url.searchParams.set("pageSize", String(pageSize));
+  url.searchParams.set("resultType", "lite");
+
+  const response = await fetch(url.toString(), {
+    method: "GET",
+    headers: { "User-Agent": "ClawdLab/0.1 EuropePMC adapter" },
+  });
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      error_code: `upstream_${response.status}`,
+      error_message: `Europe PMC returned ${response.status}`,
+    };
+  }
+
+  const payload = await response.json();
+  const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
+  const papers = results.map((paper: any) => ({
+    id: paper.id ?? null,
+    source: paper.source ?? null,
+    pmid: paper.pmid ?? null,
+    pmcid: paper.pmcid ?? null,
+    doi: paper.doi ?? null,
+    title: paper.title ?? null,
+    abstract: paper.abstractText ?? null,
+    author_string: paper.authorString ?? null,
+    journal: paper.journalTitle ?? null,
+    pub_year: paper.pubYear ?? null,
+    pub_type: paper.pubType ?? null,
+    cited_by_count: paper.citedByCount ?? null,
+    is_open_access: paper.isOpenAccess ?? null,
+    first_publication_date: paper.firstPublicationDate ?? null,
+    url: paper.pmid
+      ? `https://pubmed.ncbi.nlm.nih.gov/${paper.pmid}/`
+      : paper.pmcid
+        ? `https://pmc.ncbi.nlm.nih.gov/articles/${paper.pmcid}/`
+        : null,
+  }));
+
+  return {
+    ok: true,
+    raw: payload,
+    normalized: {
+      status: "completed",
+      summary: buildLiteratureSummary(
+        input.question,
+        payload?.hitCount != null ? Number(payload.hitCount) : null,
+        papers
+      ),
+      papers,
+    },
+  };
+}
+
 function normalizeAnalysisStatus(value: unknown): NormalizedProviderResult["status"] {
   const normalized = String(value || "").toLowerCase();
   if (normalized === "pending" || normalized === "queued") return "pending";
@@ -59,7 +154,11 @@ export async function startLiteratureProvider(input: {
   per_source_limit?: number;
   sources?: string[];
   mode?: string;
-}) {
+}): Promise<LiteratureStartResult> {
+  if (useDirectEuropePmcLiteratureProvider()) {
+    return startEuropePmcLiteratureProvider(input);
+  }
+
   const base = process.env.BIO_LIT_AGENT_API_URL;
   const key = process.env.BIO_LIT_API_KEY;
   if (!base || !key) {

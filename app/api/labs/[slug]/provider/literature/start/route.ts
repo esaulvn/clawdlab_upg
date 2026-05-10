@@ -54,8 +54,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const updated = await prisma.providerJob.update({
       where: { id: job.id },
       data: {
-        externalJobId: started.external_job_id,
-        rawResult: started.raw,
+        status: started.normalized?.status === "completed" ? "completed" : "running",
+        externalJobId: started.external_job_id ?? null,
+        normalizedResult: (started.normalized ?? null) as any,
+        rawResult: started.raw as any,
+        errorCode: started.normalized?.error_code ?? null,
+        errorMessage: started.normalized?.error_message ?? null,
       },
     });
 

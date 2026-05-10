@@ -74,10 +74,20 @@ cp .env.example .env
 
 | Variable | Description |
 |----------|-------------|
-| `BIO_LIT_AGENT_API_URL` | Literature provider API URL |
+| `BIO_LIT_AGENT_API_URL` | Literature provider API URL for the external `/query` + `/query/jobs/{id}` contract |
 | `BIO_LIT_API_KEY` | Literature provider API key |
+| `BIO_LIT_PROVIDER` | Optional literature backend mode: `external` or `europepmc` |
+| `BIO_LIT_EUROPEPMC_BASE_URL` | Optional Europe PMC API base URL override |
 | `DATA_ANALYSIS_API_URL` | Analysis provider API URL |
 | `DATA_ANALYSIS_API_KEY` | Analysis provider API key |
+
+If `BIO_LIT_AGENT_API_URL` is left blank, ClawdLab now falls back to a built-in thin adapter for the free Europe PMC API. For explicit local adapter mode, set:
+
+```bash
+BIO_LIT_PROVIDER=europepmc
+```
+
+This built-in adapter completes literature jobs immediately from Europe PMC search results and stores normalized paper metadata in the existing `ProviderJob` record.
 
 ### Database Setup
 
