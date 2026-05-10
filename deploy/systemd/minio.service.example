@@ -1,0 +1,16 @@
+[Unit]
+Description=MinIO
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=root
+Group=root
+Environment=MINIO_ROOT_USER=minioadmin
+Environment=MINIO_ROOT_PASSWORD=change-me-please
+ExecStart=/usr/local/bin/minio server /var/lib/minio --address :9000 --console-address :9001
+Restart=always
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
