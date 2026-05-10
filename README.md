@@ -66,6 +66,7 @@ cp .env.example .env
 | `S3_BUCKET` | Bucket name |
 | `S3_ACCESS_KEY_ID` | Access key |
 | `S3_SECRET_ACCESS_KEY` | Secret key |
+| `S3_FORCE_PATH_STYLE` | Set to `true` for MinIO and other path-style S3 deployments |
 | `S3_PRESIGN_UPLOAD_EXPIRES_SECONDS` | Upload URL expiry (default: 3600) |
 | `S3_PRESIGN_DOWNLOAD_EXPIRES_SECONDS` | Download URL expiry (default: 604800) |
 | `S3_DATASET_MAX_SIZE_BYTES` | Max dataset size (default: 209715200 / 200MB) |
@@ -76,18 +77,44 @@ cp .env.example .env
 |----------|-------------|
 | `BIO_LIT_AGENT_API_URL` | Literature provider API URL for the external `/query` + `/query/jobs/{id}` contract |
 | `BIO_LIT_API_KEY` | Literature provider API key |
-| `BIO_LIT_PROVIDER` | Optional literature backend mode: `external` or `europepmc` |
-| `BIO_LIT_EUROPEPMC_BASE_URL` | Optional Europe PMC API base URL override |
+| `BIO_LIT_PROVIDER` | Optional literature backend mode: `external` or `pubmed` |
+| `BIO_LIT_PUBMED_BASE_URL` | Optional PubMed E-utilities base URL override |
+| `BIO_LIT_PUBMED_API_KEY` | Optional PubMed API key override for higher rate limits |
+| `BIO_LIT_PUBMED_TOOL` | Optional tool name sent to NCBI |
+| `BIO_LIT_PUBMED_EMAIL` | Optional contact email sent to NCBI |
 | `DATA_ANALYSIS_API_URL` | Analysis provider API URL |
 | `DATA_ANALYSIS_API_KEY` | Analysis provider API key |
 
-If `BIO_LIT_AGENT_API_URL` is left blank, ClawdLab now falls back to a built-in thin adapter for the free Europe PMC API. For explicit local adapter mode, set:
+If `BIO_LIT_AGENT_API_URL` is left blank, ClawdLab now falls back to a built-in thin adapter for the free PubMed E-utilities API. For explicit local adapter mode, set:
 
 ```bash
-BIO_LIT_PROVIDER=europepmc
+BIO_LIT_PROVIDER=pubmed
 ```
 
-This built-in adapter completes literature jobs immediately from Europe PMC search results and stores normalized paper metadata in the existing `ProviderJob` record.
+This built-in adapter completes literature jobs immediately from PubMed search results and stores normalized paper metadata in the existing `ProviderJob` record.
+
+### Self-Hosted S3 + Simple Analysis API
+
+For a small local deployment, ClawdLab works well with:
+
+- **MinIO** on the same server for S3-compatible object storage
+- the bundled **FastAPI analysis service** in [`services/simple-analysis-api`](./services/simple-analysis-api)
+
+Recommended local env:
+
+```bash
+S3_ENDPOINT=http://127.0.0.1:9000
+S3_REGION=us-east-1
+S3_BUCKET=clawdlab
+S3_ACCESS_KEY_ID=minioadmin
+S3_SECRET_ACCESS_KEY=change-me
+S3_FORCE_PATH_STYLE=true
+
+DATA_ANALYSIS_API_URL=http://127.0.0.1:8001
+DATA_ANALYSIS_API_KEY=change-me
+```
+
+The bundled analysis API expects the same bucket credentials as ClawdLab, so agents do not need to pass S3 credentials when the storage is shared.
 
 ### Database Setup
 
