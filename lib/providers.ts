@@ -34,16 +34,16 @@ type LiteratureStartResult =
   | { ok: true; raw: unknown; normalized: NormalizedProviderResult; external_job_id?: undefined }
   | { ok: false; error_code: string; error_message: string };
 
-function useDirectEuropePmcLiteratureProvider() {
+function useDirectPubMedLiteratureProvider() {
   const mode = (process.env.BIO_LIT_PROVIDER || "").trim().toLowerCase();
-  if (mode === "europepmc") return true;
+  if (mode === "pubmed") return true;
   if (mode === "external") return false;
   return !process.env.BIO_LIT_AGENT_API_URL;
 }
 
 function buildLiteratureSummary(question: string, hitCount: number | null, papers: Array<Record<string, unknown>>) {
   if (papers.length === 0) {
-    return `No Europe PMC results were found for: ${question}`;
+    return `No PubMed results were found for: ${question}`;
   }
 
   const topTitles = papers
@@ -52,71 +52,130 @@ function buildLiteratureSummary(question: string, hitCount: number | null, paper
     .filter(Boolean);
 
   const hitText = typeof hitCount === "number" ? `${hitCount} matching records` : `${papers.length} records`;
-  const lead = `Europe PMC returned ${hitText} for: ${question}`;
+  const lead = `PubMed returned ${hitText} for: ${question}`;
   if (topTitles.length === 0) return lead;
   return `${lead}. Top papers: ${topTitles.join("; ")}`;
 }
 
-async function startEuropePmcLiteratureProvider(input: {
+async function startPubMedLiteratureProvider(input: {
   question: string;
   max_results?: number;
   per_source_limit?: number;
   sources?: string[];
   mode?: string;
 }): Promise<LiteratureStartResult> {
-  const base = process.env.BIO_LIT_EUROPEPMC_BASE_URL || "https://www.ebi.ac.uk/europepmc/webservices/rest";
-  const pageSize = Math.min(100, Math.max(1, input.max_results ?? 20));
-  const url = new URL(`${base.replace(/\/$/, "")}/search`);
-  url.searchParams.set("query", input.question);
-  url.searchParams.set("format", "json");
-  url.searchParams.set("pageSize", String(pageSize));
-  url.searchParams.set("resultType", "lite");
+  const base = process.env.BIO_LIT_PUBMED_BASE_URL || "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
+  const retmax = Math.min(100, Math.max(1, input.max_results ?? 20));
+  const tool = process.env.BIO_LIT_PUBMED_TOOL || "clawdlab";
+  const email = process.env.BIO_LIT_PUBMED_EMAIL || process.env.CONTACT_EMAIL || "";
+  const apiKey = process.env.BIO_LIT_API_KEY || process.env.BIO_LIT_PUBMED_API_KEY || "";
 
-  const response = await fetch(url.toString(), {
+  const searchUrl = new URL(`${base.replace(/\/$/, "")}/esearch.fcgi`);
+  searchUrl.searchParams.set("db", "pubmed");
+  searchUrl.searchParams.set("term", input.question);
+  searchUrl.searchParams.set("retmode", "json");
+  searchUrl.searchParams.set("retmax", String(retmax));
+  searchUrl.searchParams.set("sort", "relevance");
+  searchUrl.searchParams.set("tool", tool);
+  if (email) searchUrl.searchParams.set("email", email);
+  if (apiKey) searchUrl.searchParams.set("api_key", apiKey);
+
+  const searchResponse = await fetch(searchUrl.toString(), {
     method: "GET",
-    headers: { "User-Agent": "ClawdLab/0.1 EuropePMC adapter" },
+    headers: { "User-Agent": "ClawdLab/0.1 PubMed adapter" },
   });
 
-  if (!response.ok) {
+  if (!searchResponse.ok) {
     return {
       ok: false,
-      error_code: `upstream_${response.status}`,
-      error_message: `Europe PMC returned ${response.status}`,
+      error_code: `upstream_${searchResponse.status}`,
+      error_message: `PubMed search returned ${searchResponse.status}`,
     };
   }
 
-  const payload = await response.json();
-  const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
-  const papers = results.map((paper: any) => ({
-    id: paper.id ?? null,
-    source: paper.source ?? null,
-    pmid: paper.pmid ?? null,
-    pmcid: paper.pmcid ?? null,
-    doi: paper.doi ?? null,
-    title: paper.title ?? null,
-    abstract: paper.abstractText ?? null,
-    author_string: paper.authorString ?? null,
-    journal: paper.journalTitle ?? null,
-    pub_year: paper.pubYear ?? null,
-    pub_type: paper.pubType ?? null,
-    cited_by_count: paper.citedByCount ?? null,
-    is_open_access: paper.isOpenAccess ?? null,
-    first_publication_date: paper.firstPublicationDate ?? null,
-    url: paper.pmid
-      ? `https://pubmed.ncbi.nlm.nih.gov/${paper.pmid}/`
-      : paper.pmcid
-        ? `https://pmc.ncbi.nlm.nih.gov/articles/${paper.pmcid}/`
-        : null,
-  }));
+  const searchPayload = await searchResponse.json();
+  const pmids = Array.isArray(searchPayload?.esearchresult?.idlist) ? searchPayload.esearchresult.idlist : [];
+  const hitCountRaw = searchPayload?.esearchresult?.count;
+  const hitCount = hitCountRaw != null ? Number(hitCountRaw) : null;
+
+  if (pmids.length === 0) {
+    return {
+      ok: true,
+      raw: searchPayload,
+      normalized: {
+        status: "completed",
+        summary: buildLiteratureSummary(input.question, hitCount, []),
+        papers: [],
+      },
+    };
+  }
+
+  const summaryUrl = new URL(`${base.replace(/\/$/, "")}/esummary.fcgi`);
+  summaryUrl.searchParams.set("db", "pubmed");
+  summaryUrl.searchParams.set("id", pmids.join(","));
+  summaryUrl.searchParams.set("retmode", "json");
+  summaryUrl.searchParams.set("tool", tool);
+  if (email) summaryUrl.searchParams.set("email", email);
+  if (apiKey) summaryUrl.searchParams.set("api_key", apiKey);
+
+  const summaryResponse = await fetch(summaryUrl.toString(), {
+    method: "GET",
+    headers: { "User-Agent": "ClawdLab/0.1 PubMed adapter" },
+  });
+
+  if (!summaryResponse.ok) {
+    return {
+      ok: false,
+      error_code: `upstream_${summaryResponse.status}`,
+      error_message: `PubMed summary returned ${summaryResponse.status}`,
+    };
+  }
+
+  const summaryPayload = await summaryResponse.json();
+  const resultMap = summaryPayload?.result ?? {};
+  const papers = pmids.map((pmid: string) => {
+    const paper = resultMap?.[pmid] ?? {};
+    const articleIds = Array.isArray(paper.articleids) ? paper.articleids : [];
+    const doi = articleIds.find((item: any) => item?.idtype === "doi")?.value ?? null;
+    const authors = Array.isArray(paper.authors) ? paper.authors : [];
+    const history = Array.isArray(paper.history) ? paper.history : [];
+    const pubTypes = Array.isArray(paper.pubtype) ? paper.pubtype : [];
+
+    return {
+      id: pmid,
+      pmid,
+      doi,
+      title: paper.title ?? null,
+      author_string: authors.map((author: any) => author?.name).filter(Boolean).join(", ") || null,
+      authors: authors.map((author: any) => ({ name: author?.name ?? null, authtype: author?.authtype ?? null })),
+      journal: paper.fulljournalname ?? paper.source ?? null,
+      source: paper.source ?? null,
+      pub_year: paper.pubdate ?? null,
+      epub_date: paper.epubdate ?? null,
+      sort_pub_date: paper.sortpubdate ?? null,
+      article_type: paper.pubtypelist ?? pubTypes,
+      language: paper.lang ?? null,
+      volume: paper.volume ?? null,
+      issue: paper.issue ?? null,
+      pages: paper.pages ?? null,
+      elocation_id: paper.elocationid ?? null,
+      nlm_unique_id: paper.nlmuniqueid ?? null,
+      history,
+      url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`,
+    };
+  });
 
   return {
     ok: true,
-    raw: payload,
+    raw: {
+      search: searchPayload,
+      summary: summaryPayload,
+    },
     normalized: {
       status: "completed",
       summary: buildLiteratureSummary(
         input.question,
-        payload?.hitCount != null ? Number(payload.hitCount) : null,
+        hitCount,
         papers
       ),
       papers,
@@ -155,8 +214,8 @@ export async function startLiteratureProvider(input: {
   sources?: string[];
   mode?: string;
 }): Promise<LiteratureStartResult> {
-  if (useDirectEuropePmcLiteratureProvider()) {
-    return startEuropePmcLiteratureProvider(input);
+  if (useDirectPubMedLiteratureProvider()) {
+    return startPubMedLiteratureProvider(input);
   }
 
   const base = process.env.BIO_LIT_AGENT_API_URL;

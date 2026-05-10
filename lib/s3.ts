@@ -6,6 +6,7 @@ const region = process.env.S3_REGION;
 const bucket = process.env.S3_BUCKET;
 const accessKeyId = process.env.S3_ACCESS_KEY_ID;
 const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+const forcePathStyle = parseBooleanEnv(process.env.S3_FORCE_PATH_STYLE);
 
 export interface S3Config {
   endpoint: string;
@@ -13,6 +14,12 @@ export interface S3Config {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
+}
+
+function parseBooleanEnv(value: string | undefined) {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on";
 }
 
 function getEnvConfig(): S3Config {
@@ -28,7 +35,7 @@ function getClient(config: S3Config) {
       endpoint: config.endpoint,
       region: config.region,
       credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
-      forcePathStyle: false,
+      forcePathStyle,
     }),
     bucket: config.bucket,
   };
