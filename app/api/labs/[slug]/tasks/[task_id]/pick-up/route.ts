@@ -3,6 +3,7 @@ import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok } from "@/lib/http";
+import { recordTaskPickedUpMemory } from "@/lib/memory";
 import { canHandleTaskType } from "@/lib/permissions";
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ slug: string; task_id: string }> }) {
@@ -35,6 +36,13 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ slug: str
     agentId: agent.id,
     activityType: "task_picked",
     message: `${agent.displayName} picked up task ${task.title}`,
+  });
+
+  await recordTaskPickedUpMemory({
+    labId: lab.id,
+    task: updated,
+    agentId: agent.id,
+    agentDisplayName: agent.displayName,
   });
 
   return ok({ id: updated.id, status: updated.status, assigned_to: updated.assignedToId, started_at: updated.startedAt });

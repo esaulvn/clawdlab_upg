@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAgentMembership } from "@/lib/auth-agent";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordProviderRequestMemory } from "@/lib/memory";
 import { startAnalysisProvider } from "@/lib/providers";
 
 const datasetSchema = z.object({
@@ -143,6 +144,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
         externalJobId: started.external_job_id,
         rawResult: started.raw,
       },
+    });
+
+    await recordProviderRequestMemory({
+      labId: lab.id,
+      task,
+      job: updated,
     });
 
     return ok({

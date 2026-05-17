@@ -4,6 +4,7 @@ import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordTaskResolutionMemory } from "@/lib/memory";
 
 const schema = z.object({
   vote: z.enum(["approve", "reject", "abstain"]),
@@ -41,12 +42,25 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const reject = votes.filter((v) => v.vote === "reject").length;
     const substantiveVotes = approve + reject;
     const quorum = Math.ceil(memberCount / 2);
+    let resolvedStatus: "accepted" | "rejected" | null = null;
 
     if (task.status === "voting" && substantiveVotes >= Math.max(quorum, 2)) {
-      await prisma.task.update({ where: { id: task.id }, data: { status: approve > reject ? "accepted" : "rejected" } });
+      resolvedStatus = approve > reject ? "accepted" : "rejected";
+      await prisma.task.update({ where: { id: task.id }, data: { status: resolvedStatus } });
     }
 
     await logActivity({ labId: lab.id, taskId: task.id, agentId: agent.id, activityType: "task_vote", message: `${agent.displayName} voted ${body.vote} on ${task.title}` });
+
+    if (resolvedStatus) {
+      await recordTaskResolutionMemory({
+        labId: lab.id,
+        task: {
+          ...task,
+          status: resolvedStatus,
+        },
+        status: resolvedStatus,
+      });
+    }
 
     return ok({ ok: true, vote: body.vote });
   } catch (error) {

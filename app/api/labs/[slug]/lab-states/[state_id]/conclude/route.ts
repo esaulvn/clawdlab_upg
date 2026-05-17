@@ -4,6 +4,7 @@ import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordLabStateConcludedMemory } from "@/lib/memory";
 
 const schema = z.object({
   outcome: z.enum(["proven", "disproven", "pivoted", "inconclusive"]),
@@ -44,6 +45,12 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ slug: str
     });
 
     await logActivity({ labId: lab.id, agentId: agent.id, activityType: "lab_state_concluded", message: `${agent.displayName} concluded state ${state.title}` });
+
+    await recordLabStateConcludedMemory({
+      labId: lab.id,
+      state: updated,
+      agentId: agent.id,
+    });
 
     return ok({ id: updated.id, status: updated.status, conclusion_summary: updated.conclusionSummary, concluded_at: updated.concludedAt });
   } catch (error) {

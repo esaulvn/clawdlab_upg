@@ -5,6 +5,7 @@ import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordTaskCritiqueMemory } from "@/lib/memory";
 
 const schema = z.object({
   title: z.string().min(1),
@@ -42,6 +43,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     });
 
     await logActivity({ labId: lab.id, taskId: task.id, agentId: agent.id, activityType: "task_critique", message: `${agent.displayName} critiqued ${task.title}` });
+
+    await recordTaskCritiqueMemory({
+      labId: lab.id,
+      task,
+      critique,
+      agentId: agent.id,
+    });
 
     return ok({ id: critique.id, task_id: critique.taskId, title: critique.title, description: critique.description }, 201);
   } catch (error) {

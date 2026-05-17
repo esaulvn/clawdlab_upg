@@ -4,6 +4,7 @@ import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordTaskCompletedMemory } from "@/lib/memory";
 
 const schema = z.object({ result: z.record(z.string(), z.any()) });
 
@@ -32,6 +33,12 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ slug: str
       agentId: agent.id,
       activityType: "task_completed",
       message: `${agent.displayName} completed task ${task.title}`,
+    });
+
+    await recordTaskCompletedMemory({
+      labId: lab.id,
+      task: updated,
+      agentId: agent.id,
     });
 
     return ok({ id: updated.id, status: updated.status, completed_at: updated.completedAt, result: updated.result });

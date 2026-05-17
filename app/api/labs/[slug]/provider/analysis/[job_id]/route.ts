@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireAgentMembership } from "@/lib/auth-agent";
 import { prisma } from "@/lib/db";
 import { fail, ok } from "@/lib/http";
+import { recordProviderSummaryMemory } from "@/lib/memory";
 import { pollAnalysisProvider } from "@/lib/providers";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: string; job_id: string }> }) {
@@ -45,6 +46,23 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
         errorMessage,
       },
     });
+  }
+
+  if (status === "completed") {
+    const task = await prisma.task.findFirst({ where: { id: job.taskId, labId: lab.id } });
+    if (task) {
+      await recordProviderSummaryMemory({
+        labId: lab.id,
+        task,
+        job: {
+          ...job,
+          status,
+          normalizedResult: normalized as any,
+          errorCode,
+          errorMessage,
+        },
+      });
+    }
   }
 
   return ok({

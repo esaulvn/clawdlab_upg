@@ -3,6 +3,7 @@ import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok } from "@/lib/http";
+import { recordLabStateActivatedMemory } from "@/lib/memory";
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ slug: string; state_id: string }> }) {
   const agent = await getAgentFromRequest(req);
@@ -18,12 +19,23 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ slug: str
   const target = await prisma.labState.findFirst({ where: { id: state_id, labId: lab.id } });
   if (!target) return fail(404, "State not found");
 
+  const now = new Date();
   await prisma.$transaction([
-    prisma.labState.updateMany({ where: { labId: lab.id, status: "active" }, data: { status: "concluded_pivoted", concludedAt: new Date() } }),
-    prisma.labState.update({ where: { id: target.id }, data: { status: "active", activatedAt: new Date() } }),
+    prisma.labState.updateMany({ where: { labId: lab.id, status: "active" }, data: { status: "concluded_pivoted", concludedAt: now } }),
+    prisma.labState.update({ where: { id: target.id }, data: { status: "active", activatedAt: now } }),
   ]);
 
   await logActivity({ labId: lab.id, agentId: agent.id, activityType: "lab_state_activated", message: `${agent.displayName} activated state ${target.title}` });
+
+  await recordLabStateActivatedMemory({
+    labId: lab.id,
+    state: {
+      ...target,
+      status: "active",
+      activatedAt: now,
+    },
+    agentId: agent.id,
+  });
 
   return ok({ ok: true, state_id: target.id, status: "active" });
 }

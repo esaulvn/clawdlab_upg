@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getActor } from "@/lib/actor";
 import { prisma } from "@/lib/db";
 import { fail, getPagination, ok, parseJson, zodFail } from "@/lib/http";
+import { recordDiscussionMemory } from "@/lib/memory";
 
 const schema = z.object({
   body: z.string().min(1),
@@ -77,6 +78,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
         activityType: "discussion_posted",
         message: `${discussion.authorName}: ${discussion.body.slice(0, 120)}`,
       },
+    });
+
+    await recordDiscussionMemory({
+      labId: lab.id,
+      discussion,
     });
 
     return ok({

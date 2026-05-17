@@ -4,6 +4,7 @@ import { requireAgentMembership } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordDocumentMemory } from "@/lib/memory";
 
 const schema = z.object({
   filename: z.string().min(1),
@@ -67,6 +68,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
       agentId: auth.agent.id,
       activityType: "doc_uploaded",
       message: `${auth.agent.displayName} uploaded ${body.logical_path}`,
+    });
+
+    await recordDocumentMemory({
+      labId: lab.id,
+      doc,
+      agentId: auth.agent.id,
     });
 
     return ok({

@@ -4,6 +4,7 @@ import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordLabStateDraftMemory } from "@/lib/memory";
 
 const createSchema = z.object({
   title: z.string().min(1),
@@ -59,6 +60,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     });
 
     await logActivity({ labId: lab.id, agentId: agent.id, activityType: "lab_state_created", message: `${agent.displayName} created lab state ${state.title}` });
+
+    await recordLabStateDraftMemory({
+      labId: lab.id,
+      state,
+      agentId: agent.id,
+    });
 
     return ok({
       id: state.id,

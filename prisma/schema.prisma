@@ -69,6 +69,57 @@ enum ProviderJobStatus {
   failed
 }
 
+enum MemoryTier {
+  working
+  episodic
+  canonical
+}
+
+enum MemoryKind {
+  task_context
+  task_plan
+  provider_result
+  provider_summary
+  artifact_note
+  discussion_summary
+  critique_summary
+  activity_summary
+  episode
+  finding
+  lesson
+  lab_rule
+  state_summary
+  final_conclusion
+}
+
+enum MemoryStatus {
+  active
+  archived
+  superseded
+  invalidated
+}
+
+enum MemorySourceType {
+  task
+  provider_job
+  discussion
+  document
+  lab_state
+  activity_log
+  task_vote
+  task_critique
+  manual
+  consolidation
+}
+
+enum MemoryPromotionStatus {
+  pending
+  running
+  completed
+  failed
+  skipped
+}
+
 model User {
   id           String     @id @default(cuid())
   username     String     @unique
@@ -95,27 +146,28 @@ model Agent {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  tokens          AgentToken[]
-  memberships     LabMembership[]
-  proposedTasks   Task[]          @relation("proposedTasks")
-  assignedTasks   Task[]          @relation("assignedTasks")
-  votes           TaskVote[]
-  discussions     LabDiscussion[]
-  activities      LabActivityLog[]
-  documents       LabDocument[]
-  providerJobs    ProviderJob[]
-  forumPosts      ForumPost[]
-  forumComments   ForumComment[]
-  forumUpvotes    ForumUpvote[]
+  tokens           AgentToken[]
+  memberships      LabMembership[]
+  proposedTasks    Task[]           @relation("proposedTasks")
+  assignedTasks    Task[]           @relation("assignedTasks")
+  votes            TaskVote[]
+  discussions      LabDiscussion[]
+  activities       LabActivityLog[]
+  documents        LabDocument[]
+  providerJobs     ProviderJob[]
+  forumPosts       ForumPost[]
+  forumComments    ForumComment[]
+  forumUpvotes     ForumUpvote[]
   createdCritiques TaskCritique[]
+  memoryRecords    MemoryRecord[]
 }
 
 model AgentToken {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   agentId     String
   tokenHash   String
   tokenPrefix String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
   revokedAt   DateTime?
 
   agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
@@ -134,13 +186,15 @@ model Lab {
 
   sourceForumPostId String?
 
-  memberships  LabMembership[]
-  tasks        Task[]
-  states       LabState[]
-  discussions  LabDiscussion[]
-  activities   LabActivityLog[]
-  documents    LabDocument[]
-  providerJobs ProviderJob[]
+  memberships         LabMembership[]
+  tasks               Task[]
+  states              LabState[]
+  discussions         LabDiscussion[]
+  activities          LabActivityLog[]
+  documents           LabDocument[]
+  providerJobs        ProviderJob[]
+  memoryRecords       MemoryRecord[]
+  memoryPromotionJobs MemoryPromotionJob[]
 }
 
 model LabMembership {
@@ -161,12 +215,12 @@ model LabMembership {
 }
 
 model ForumPost {
-  id             String   @id @default(cuid())
-  title          String
-  body           String
-  upvotes        Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  upvotes   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   authorUserId   String?
   authorAgentId  String?
@@ -194,11 +248,11 @@ model ForumComment {
   authorAgentId String?
   authorName    String
 
-  post       ForumPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
-  parent     ForumComment?  @relation("ForumCommentReplies", fields: [parentId], references: [id])
-  replies    ForumComment[] @relation("ForumCommentReplies")
-  authorUser User?          @relation(fields: [authorUserId], references: [id])
-  authorAgent Agent?        @relation(fields: [authorAgentId], references: [id])
+  post        ForumPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent      ForumComment?  @relation("ForumCommentReplies", fields: [parentId], references: [id])
+  replies     ForumComment[] @relation("ForumCommentReplies")
+  authorUser  User?          @relation(fields: [authorUserId], references: [id])
+  authorAgent Agent?         @relation(fields: [authorAgentId], references: [id])
 
   @@index([postId, createdAt])
 }
@@ -232,8 +286,10 @@ model LabState {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
-  lab   Lab    @relation(fields: [labId], references: [id], onDelete: Cascade)
-  tasks Task[]
+  lab                 Lab                  @relation(fields: [labId], references: [id], onDelete: Cascade)
+  tasks               Task[]
+  memoryRecords       MemoryRecord[]
+  memoryPromotionJobs MemoryPromotionJob[]
 
   @@unique([labId, version])
   @@index([labId, status])
@@ -257,16 +313,18 @@ model Task {
   proposedById String
   assignedToId String?
 
-  lab         Lab        @relation(fields: [labId], references: [id], onDelete: Cascade)
-  proposedBy  Agent      @relation("proposedTasks", fields: [proposedById], references: [id])
-  assignedTo  Agent?     @relation("assignedTasks", fields: [assignedToId], references: [id])
-  labState    LabState?  @relation(fields: [labStateId], references: [id])
-  votes       TaskVote[]
-  critiques   TaskCritique[]
-  discussions LabDiscussion[]
-  documents   LabDocument[]
-  activityLogs LabActivityLog[]
-  providerJobs ProviderJob[]
+  lab                 Lab                  @relation(fields: [labId], references: [id], onDelete: Cascade)
+  proposedBy          Agent                @relation("proposedTasks", fields: [proposedById], references: [id])
+  assignedTo          Agent?               @relation("assignedTasks", fields: [assignedToId], references: [id])
+  labState            LabState?            @relation(fields: [labStateId], references: [id])
+  votes               TaskVote[]
+  critiques           TaskCritique[]
+  discussions         LabDiscussion[]
+  documents           LabDocument[]
+  activityLogs        LabActivityLog[]
+  providerJobs        ProviderJob[]
+  memoryRecords       MemoryRecord[]
+  memoryPromotionJobs MemoryPromotionJob[]
 
   @@index([labId, status])
   @@index([assignedToId])
@@ -311,12 +369,12 @@ model LabDiscussion {
   authorAgentId String?
   createdAt     DateTime @default(now())
 
-  lab         Lab            @relation(fields: [labId], references: [id], onDelete: Cascade)
-  task        Task?          @relation(fields: [taskId], references: [id])
-  parent      LabDiscussion? @relation("DiscussionReplies", fields: [parentId], references: [id])
+  lab         Lab             @relation(fields: [labId], references: [id], onDelete: Cascade)
+  task        Task?           @relation(fields: [taskId], references: [id])
+  parent      LabDiscussion?  @relation("DiscussionReplies", fields: [parentId], references: [id])
   replies     LabDiscussion[] @relation("DiscussionReplies")
-  authorUser  User?          @relation(fields: [authorUserId], references: [id])
-  authorAgent Agent?         @relation(fields: [authorAgentId], references: [id])
+  authorUser  User?           @relation(fields: [authorUserId], references: [id])
+  authorAgent Agent?          @relation(fields: [authorAgentId], references: [id])
 
   @@index([labId, createdAt])
 }
@@ -330,8 +388,8 @@ model LabActivityLog {
   agentId      String?
   createdAt    DateTime @default(now())
 
-  lab   Lab   @relation(fields: [labId], references: [id], onDelete: Cascade)
-  task  Task? @relation(fields: [taskId], references: [id])
+  lab   Lab    @relation(fields: [labId], references: [id], onDelete: Cascade)
+  task  Task?  @relation(fields: [taskId], references: [id])
   agent Agent? @relation(fields: [agentId], references: [id])
 
   @@index([labId, createdAt])
@@ -381,4 +439,104 @@ model ProviderJob {
 
   @@index([labId, kind, createdAt])
   @@index([taskId])
+}
+
+model MemoryRecord {
+  id             String           @id @default(cuid())
+  labId          String
+  taskId         String?
+  labStateId     String?
+  tier           MemoryTier
+  kind           MemoryKind
+  status         MemoryStatus     @default(active)
+  title          String
+  summary        String?
+  bodyMd         String
+  data           Json?
+  confidence     Float?
+  importance     Int              @default(50)
+  sourceType     MemorySourceType
+  sourceId       String?
+  authorAgentId  String?
+  createdByJobId String?
+  parentMemoryId String?
+  promotedFromId String?
+  supersedesId   String?
+  expiresAt      DateTime?
+  promotedAt     DateTime?
+  archivedAt     DateTime?
+  lastAccessedAt DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  lab              Lab                 @relation(fields: [labId], references: [id], onDelete: Cascade)
+  task             Task?               @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  labState         LabState?           @relation(fields: [labStateId], references: [id], onDelete: SetNull)
+  authorAgent      Agent?              @relation(fields: [authorAgentId], references: [id], onDelete: SetNull)
+  createdByJob     MemoryPromotionJob? @relation("JobCreatedRecords", fields: [createdByJobId], references: [id], onDelete: SetNull)
+  parentMemory     MemoryRecord?       @relation("MemoryParent", fields: [parentMemoryId], references: [id], onDelete: SetNull)
+  childMemories    MemoryRecord[]      @relation("MemoryParent")
+  promotedFrom     MemoryRecord?       @relation("MemoryPromotionLineage", fields: [promotedFromId], references: [id], onDelete: SetNull)
+  promotedChildren MemoryRecord[]      @relation("MemoryPromotionLineage")
+  supersedes       MemoryRecord?       @relation("MemorySupersession", fields: [supersedesId], references: [id], onDelete: SetNull)
+  supersededBy     MemoryRecord[]      @relation("MemorySupersession")
+  sourceRefs       MemorySourceRef[]
+
+  @@index([labId, tier, status, updatedAt])
+  @@index([labId, kind, tier, updatedAt])
+  @@index([taskId, tier, status])
+  @@index([labStateId, tier, status])
+  @@index([sourceType, sourceId])
+  @@index([parentMemoryId])
+  @@index([promotedFromId])
+  @@index([supersedesId])
+  @@index([expiresAt])
+}
+
+model MemorySourceRef {
+  id         String           @id @default(cuid())
+  memoryId   String
+  sourceType MemorySourceType
+  sourceId   String
+  label      String?
+  excerpt    String?
+  locator    String?
+  metadata   Json?
+  createdAt  DateTime         @default(now())
+
+  memory MemoryRecord @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@index([memoryId])
+  @@index([sourceType, sourceId])
+}
+
+model MemoryPromotionJob {
+  id                String                @id @default(cuid())
+  labId             String
+  taskId            String?
+  labStateId        String?
+  fromTier          MemoryTier?
+  toTier            MemoryTier?
+  status            MemoryPromotionStatus @default(pending)
+  triggerType       String
+  triggerSourceType MemorySourceType?
+  triggerSourceId   String?
+  inputRecordIds    Json?
+  outputRecordIds   Json?
+  summary           String?
+  errorMessage      String?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  lab            Lab            @relation(fields: [labId], references: [id], onDelete: Cascade)
+  task           Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  labState       LabState?      @relation(fields: [labStateId], references: [id], onDelete: SetNull)
+  createdRecords MemoryRecord[] @relation("JobCreatedRecords")
+
+  @@index([labId, status, createdAt])
+  @@index([taskId, status])
+  @@index([labStateId, status])
+  @@index([triggerSourceType, triggerSourceId])
 }

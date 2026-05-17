@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAgentMembership } from "@/lib/auth-agent";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
+import { recordProviderRequestMemory, recordProviderSummaryMemory } from "@/lib/memory";
 import { startLiteratureProvider } from "@/lib/providers";
 
 const schema = z.object({
@@ -62,6 +63,20 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
         errorMessage: started.normalized?.error_message ?? null,
       },
     });
+
+    await recordProviderRequestMemory({
+      labId: lab.id,
+      task,
+      job: updated,
+    });
+
+    if (updated.status === "completed") {
+      await recordProviderSummaryMemory({
+        labId: lab.id,
+        task,
+        job: updated,
+      });
+    }
 
     return ok({
       job_id: updated.id,
