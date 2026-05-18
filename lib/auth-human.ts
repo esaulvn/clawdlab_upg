@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { JWTPayload, SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/db";
 
-const COOKIE_NAME = "clawdlab_session";
+const COOKIE_NAME = process.env.AUTH_COOKIE_NAME || "clawdlab_session";
 const JWT_SECRET = process.env.JWT_SECRET_KEY || "dev-secret-change-me";
 const secret = new TextEncoder().encode(JWT_SECRET);
 
