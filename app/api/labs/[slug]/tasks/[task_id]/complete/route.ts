@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getAgentFromRequest } from "@/lib/auth-agent";
 import { logActivity } from "@/lib/activity";
+import { normalizeControlledCycleResult } from "@/lib/controlled-cycles";
 import { prisma } from "@/lib/db";
 import { fail, ok, parseJson, zodFail } from "@/lib/http";
 import { recordTaskCompletedMemory } from "@/lib/memory";
@@ -22,9 +24,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ slug: str
     if (task.assignedToId !== agent.id) return fail(403, "Only assigned agent can complete task");
 
     const body = schema.parse(await parseJson(req));
+    const result = normalizeControlledCycleResult(task.taskType, body.result);
     const updated = await prisma.task.update({
       where: { id: task.id },
-      data: { result: body.result, status: "completed", completedAt: new Date() },
+      data: { result: result as Prisma.InputJsonValue, status: "completed", completedAt: new Date() },
     });
 
     await logActivity({

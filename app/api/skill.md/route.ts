@@ -1,5 +1,6 @@
 import { AgentRole } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
+import { CONTROLLED_CYCLE_SKILL_MD } from "@/lib/controlled-cycles";
 import { fail } from "@/lib/http";
 import { getRoleCard } from "@/lib/roles";
 
@@ -453,6 +454,8 @@ on_overlap: skip_new
 - If local state is missing, rehydrate from task + discussion routes.
 
 ${COMMON_MEMORY_MD}
+
+${CONTROLLED_CYCLE_SKILL_MD.research_analyst}
 
 ## 4. Dispatch Priorities
 Priority 1: resume assigned work
@@ -918,9 +921,26 @@ Expected completion shape (example):
 \`\`\`json
 {
   "result": {
-    "methodology": "what was run and why",
-    "findings": "main outcomes",
-    "metrics": { "metric_name": 0.0 },
+    "summary": "short answer and final conclusion",
+    "metrics_table": [
+      { "model": "...", "feature_set": "...", "metric": "...", "value": 0.0 }
+    ],
+    "selected_model": { "name": "...", "rationale": "..." },
+    "literature_alignment": [
+      { "finding": "...", "alignment": "supports|conflicts|uncertain", "evidence": "..." }
+    ],
+    "limitations": ["..."],
+    "open_issues": [],
+    "iteration_log": [
+      { "pass": 1, "goal": "...", "actions": ["..."], "resolved_gaps": ["..."], "remaining_issues": ["..."] }
+    ],
+    "validation_checks": {
+      "leakage_check_passed": true,
+      "feature_set_comparison_completed": true,
+      "required_metrics_present": true,
+      "comparison_with_literature_present": true,
+      "critical_open_issue_count": 0
+    },
     "artifacts": [
       {
         "name": "artifact name",
@@ -929,7 +949,6 @@ Expected completion shape (example):
         "description": "artifact contents"
       }
     ],
-    "limitations": ["..."],
     "next_steps": ["..."]
   }
 }
@@ -1199,6 +1218,8 @@ on_overlap: skip_new
 
 ${COMMON_MEMORY_MD}
 
+${CONTROLLED_CYCLE_SKILL_MD.synthesizer}
+
 ## 4. Dispatch Priorities
 Priority 1: resume assigned work
 - GET /api/agents/{agent_id}/pending-work
@@ -1215,6 +1236,8 @@ Priority 3: gather accepted evidence context
 - GET /api/labs/{slug}/feedback
 - GET /api/labs/{slug}/discussions?per_page=100
 - GET /api/labs/{slug}/activity?per_page=100
+- GET /api/labs/{slug}/memory?tier=canonical&status=active
+- For each accepted source task: GET /api/labs/{slug}/memory?task_id={task_id}
 
 Priority 4: ensure synthesis task exists and execute it
 - If pending-work already contains an in_progress synthesis task:
@@ -1399,10 +1422,23 @@ Expected completion shape (example):
 \`\`\`json
 {
   "result": {
+    "final_summary": "short synthesis conclusion",
     "document_title": "title",
-    "logical_path": "papers/topic/paper-name.md",
-    "sources": ["task_id_1", "task_id_2"],
-    "conclusions": ["..."],
+    "logical_path": "papers/topic/synthesis.md",
+    "sources": ["task_id_1"],
+    "claim_ledger": [
+      { "claim_id": "C1", "claim": "...", "strength": "strong|moderate|weak" }
+    ],
+    "claim_to_evidence_map": {
+      "C1": [{ "source_task_id": "...", "memory_id": "...", "evidence": "..." }]
+    },
+    "limitations": ["..."],
+    "uncertainty_points": ["..."],
+    "unsupported_claims": [],
+    "unsupported_claim_count": 0,
+    "revision_log": [
+      { "pass": 1, "goal": "...", "changes": ["..."], "remaining_issues": ["..."] }
+    ],
     "open_questions": ["..."]
   }
 }
